@@ -22,6 +22,7 @@ class InMemoryStore:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.sessions: Dict[str, Dict[str, Any]] = {}
+        self.cms_admin_credentials: Dict[str, Dict[str, Any]] = {}
         self.cms_content: Dict[str, Dict[str, Any]] = {}
         self.cms_media: Dict[str, Dict[str, Any]] = {}
         self.traffic_events: List[Dict[str, Any]] = []
@@ -32,6 +33,9 @@ class InMemoryStore:
         self.storage_blobs: Dict[str, bytes] = {}
 
     # --- Sessions ---
+    async def get_admin_credential(self) -> Optional[Dict[str, Any]]:
+        return copy.deepcopy(self.cms_admin_credentials.get("primary"))
+
     async def create_session(self, session: Dict[str, Any]) -> Dict[str, Any]:
         record = copy.deepcopy(session)
         self.sessions[record["jti"]] = record
@@ -287,6 +291,12 @@ class SupabaseStore:
         self.client = SupabaseService(settings)
 
     # --- Sessions ---
+    async def get_admin_credential(self) -> Optional[Dict[str, Any]]:
+        rows, _ = await self.client.select(
+            "cms_admin_credentials", {"credential_key": "eq.primary", "limit": "1"}
+        )
+        return rows[0] if rows else None
+
     async def create_session(self, session: Dict[str, Any]) -> Dict[str, Any]:
         rows = await self.client.insert("cms_sessions", session)
         return rows[0]

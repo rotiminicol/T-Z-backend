@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = False
     API_PREFIX: str = "/api"
-    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5500"
+    CORS_ORIGINS: str = "https://tzbuildingcy.com,https://www.tzbuildingcy.com,http://localhost:3000,http://localhost:5173,http://127.0.0.1:5500"
     PUBLIC_SITE_URL: str = "https://example.com"
     BACKEND_PUBLIC_URL: str = "http://localhost:8000"
 

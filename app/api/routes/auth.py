@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from app.api.deps import AdminSession, require_cms_admin
 from app.core.config import Settings, get_settings
 from app.core.security import create_access_token, extract_client_ip, verify_admin_credentials
+from app.core.passwords import verify_password
 from app.models.schemas import AuthMeResponse, LoginRequest, LoginResponse
 from app.services.store import get_store
 
@@ -20,23 +21,34 @@ async def login(
     Authenticate the single CMS admin credential and create a tracked session.
     Sets an HttpOnly cookie AND returns a Bearer token for SPA/API clients.
     """
-    if not verify_admin_credentials(body.username, body.password, settings):
+    store = get_store(settings)
+    if settings.supabase_configured:
+        credential = await store.get_admin_credential()
+        valid = bool(
+            credential
+            and body.username.strip() == credential.get("username", "")
+            and verify_password(body.password, credential.get("password_hash", ""))
+        )
+        username = credential.get("username", "") if credential else ""
+    else:
+        valid = verify_admin_credentials(body.username, body.password, settings)
+        username = settings.CMS_ADMIN_USERNAME
+    if not valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid CMS username or password",
         )
 
     token_data = create_access_token(
-        subject=settings.CMS_ADMIN_USERNAME,
+        subject=username,
         secret_key=settings.JWT_SECRET_KEY,
         expire_hours=settings.JWT_EXPIRE_HOURS,
     )
 
-    store = get_store(settings)
     await store.create_session(
         {
             "jti": token_data["jti"],
-            "username": settings.CMS_ADMIN_USERNAME,
+            "username": username,
             "issued_at": token_data["issued_at"],
             "expires_at": token_data["expires_at"],
             "revoked_at": None,
@@ -59,7 +71,7 @@ async def login(
         access_token=token_data["access_token"],
         expires_in=token_data["expires_in"],
         expires_at=token_data["expires_at"],
-        username=settings.CMS_ADMIN_USERNAME,
+        username=username,
     )
 
 

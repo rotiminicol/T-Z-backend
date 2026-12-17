@@ -33,6 +33,20 @@ create table if not exists public.cms_sessions (
 create index if not exists idx_cms_sessions_expires_at on public.cms_sessions (expires_at);
 
 -- -----------------------------------------------------------------------------
+-- 1a. Single CMS administrator credential (password hash only; backend-only)
+--     Provision exactly one row with a PBKDF2-SHA256 hash; never expose this table
+--     to anon/authenticated roles. The backend accesses it with its service key.
+-- -----------------------------------------------------------------------------
+create table if not exists public.cms_admin_credentials (
+  credential_key text primary key check (credential_key = 'primary'),
+  username text not null unique,
+  password_hash text not null,
+  updated_at timestamptz not null default timezone('utc', now())
+);
+alter table public.cms_admin_credentials enable row level security;
+revoke all on public.cms_admin_credentials from anon, authenticated;
+
+-- -----------------------------------------------------------------------------
 -- 2. CMS Content (persists all website text, image/video URLs, and sections)
 --    Client edits are stored here so static defaults NEVER overwrite changes.
 -- -----------------------------------------------------------------------------

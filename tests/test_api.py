@@ -114,6 +114,22 @@ def test_cms_content_persists_and_bootstrap_never_overwrites(client: TestClient)
     assert public_content["sections"]["about"]["text_value"] == "About Us Default Text"
 
 
+def test_unpublished_cms_drafts_are_private(client: TestClient):
+    token = _login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    saved = client.put(
+        "/api/cms/content/page_home",
+        headers=headers,
+        json={"content_type": "section", "data": {"texts": ["secret draft"]}, "is_published": False},
+    )
+    assert saved.status_code == 200
+    assert client.get("/api/cms/content/page_home").status_code == 404
+    assert client.get("/api/cms/content/page_home/draft", headers=headers).json()["data"]["texts"] == ["secret draft"]
+    client.cookies.clear()
+    assert client.get("/api/cms/content?published_only=false").status_code == 401
+    assert client.get("/api/cms/content?published_only=false", headers=headers).status_code == 200
+
+
 def test_media_upload_images_and_videos_and_signed_urls(client: TestClient):
     token = _login(client)
     headers = {"Authorization": f"Bearer {token}"}

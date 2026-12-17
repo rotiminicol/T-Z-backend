@@ -1,8 +1,10 @@
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.deps import AdminSession, require_cms_admin
+from app.core.security import bearer_scheme
 from app.core.config import Settings, get_settings
 from app.models.schemas import CMSContentBulkRequest, CMSContentUpsert
 from app.services.store import get_store
@@ -13,6 +15,8 @@ router = APIRouter(prefix="/cms", tags=["CMS Content"])
 @router.get("/content")
 async def get_all_content(
     published_only: bool = Query(default=True, description="Set false inside CMS editor to view drafts"),
+    request: Request = None,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     settings: Settings = Depends(get_settings),
 ) -> Dict[str, Any]:
     """
@@ -20,6 +24,8 @@ async def get_all_content(
     image URLs, video URLs, and structured sections from Supabase.
     Client edits stay persisted here and are never reset to hardcoded defaults.
     """
+    if not published_only:
+        await require_cms_admin(request, credentials, settings)
     store = get_store(settings)
     items = await store.list_content(published_only=published_only)
     by_section = {item["section_key"]: item for item in items}
@@ -34,11 +40,24 @@ async def get_section_content(
     """Fetch a single CMS section by section_key (e.g., hero, about, gallery)."""
     store = get_store(settings)
     item = await store.get_content(section_key)
-    if not item:
+    if not item or item.get("is_published") is False:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"CMS section '{section_key}' not found",
+            detail=f"Published CMS section '{section_key}' not found",
         )
+    return item
+
+
+@router.get("/content/{section_key}/draft")
+async def get_section_draft(
+    section_key: str,
+    _: AdminSession = Depends(require_cms_admin),
+    settings: Settings = Depends(get_settings),
+) -> Dict[str, Any]:
+    """Fetch a published or unpublished page snapshot for the authenticated editor."""
+    item = await get_store(settings).get_content(section_key)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="CMS page not found")
     return item
 
 
