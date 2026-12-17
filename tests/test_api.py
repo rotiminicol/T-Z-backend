@@ -11,6 +11,7 @@ from app.services.store import reset_dev_memory_store
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
     monkeypatch.setenv("CMS_ADMIN_USERNAME", "client_admin")
     monkeypatch.setenv("CMS_ADMIN_PASSWORD", "SuperSecret123!")
     monkeypatch.setenv("CMS_ADMIN_PASSWORD_HASH", "")
@@ -44,6 +45,20 @@ def test_health_endpoint(client: TestClient):
     body = resp.json()
     assert body["status"] == "ok"
     assert body["storage_mode"] == "in_memory_dev"
+
+
+def test_cors_preflight_allows_vercel_frontend(client: TestClient):
+    response = client.options(
+        "/api/auth/login",
+        headers={
+            "Origin": "https://tandz.vercel.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://tandz.vercel.app"
 
 
 def test_single_credential_auth_and_logout_revokes_token(client: TestClient):
