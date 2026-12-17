@@ -37,9 +37,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # A literal "*" CORS_ORIGINS cannot be combined with allow_credentials=True
+    # (Starlette rejects the preflight), so mirror the request origin instead.
+    allow_any_origin = settings.CORS_ORIGINS.strip() == "*"
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
+        allow_origins=[] if allow_any_origin else settings.cors_origins_list,
+        allow_origin_regex=".*" if allow_any_origin else None,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
