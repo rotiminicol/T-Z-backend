@@ -37,13 +37,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # A literal "*" CORS_ORIGINS cannot be combined with allow_credentials=True
-    # (Starlette rejects the preflight), so mirror the request origin instead.
-    allow_any_origin = settings.CORS_ORIGINS.strip() == "*"
+    # Mirror the request Origin so credentialed browser calls work from the
+    # static site, the CMS, localhost, and the production domain regardless of
+    # which CORS_ORIGINS value is configured on the host. Admin endpoints still
+    # require a Bearer JWT / tracked session, so this does not weaken auth.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[] if allow_any_origin else settings.cors_origins_list,
-        allow_origin_regex=".*" if allow_any_origin else None,
+        allow_origin_regex=".*",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
